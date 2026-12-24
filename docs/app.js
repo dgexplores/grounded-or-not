@@ -9,6 +9,7 @@ const samples = [
 let worker, timer;
 function clearResults() {
   el("results").replaceChildren();
+  el("download").hidden = true;
   el("status").textContent = "";
 }
 function choose() {
@@ -29,6 +30,15 @@ function card(label, text, detail, warning) {
   el("results").append(box);
 }
 function render({claims, missing}) {
+  el("download").hidden = false;
+  el("download").onclick = () => {
+    const file = new Blob([JSON.stringify({claims, missing}, null, 2)], {type: "application/json"});
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(file);
+    link.download = "policy-review.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  };
   const count = claims.filter(c => c.verdict === "supported").length;
   el("status").textContent = count + " of " + claims.length + " claims supported · " + missing.length + " required statements missing";
   for (const c of claims) {
@@ -38,7 +48,32 @@ function render({claims, missing}) {
   }
   for (const m of missing) card("Missing · Line " + m.line, m.text, "Required but not verified in this answer.", true);
 }
+let corrected = false;
+function resetComparison() {
+  corrected = false;
+  el("phrase").textContent = "Booking fees are refundable.";
+  el("flip").textContent = "Add “not” and compare →";
+}
+el("flip").onclick = () => {
+  if (corrected) {
+    resetComparison();
+  } else {
+    corrected = true;
+    const word = document.createElement("mark");
+    word.textContent = "not";
+    el("phrase").replaceChildren("Booking fees are ", word, " refundable.");
+    el("flip").textContent = "Remove “not” and compare →";
+  }
+  el("sample").selectedIndex = 0;
+  choose();
+  if (corrected) {
+    el("answer").value = samples[0].replace("fees are refundable", "fees are not refundable");
+    el("sample").selectedIndex = 5;
+  }
+  run();
+};
 function busy(value) {
+  el("flip").disabled = value;
   for (const control of el("form").elements) control.disabled = value;
   el("submit").textContent = value ? "Checking…" : "Check answer →";
 }
@@ -62,20 +97,39 @@ function run() {
   worker.postMessage([el("policy").value, el("answer").value, lines ? lines.split(",").map(Number) : []]);
 }
 choose();
-el("sample").onchange = choose;
+el("sample").onchange = () => {
+  resetComparison();
+  el("compare").style.display = el("sample").selectedIndex === 0 ? "" : "none";
+  el("compare").hidden = false;
+  choose();
+  if (el("sample").selectedIndex !== 5) run();
+};
+el("flip").title = "Loads the ticket example and replaces both inputs";
 for (const id of ["policy", "answer", "lines"]) el(id).oninput = () => {
   clearResults();
-  if (id !== "lines") el("sample").selectedIndex = 5;
+  corrected = false;
+  if (id !== "lines") {
+    el("sample").selectedIndex = 5;
+    el("compare").hidden = true;
+    el("compare").style.display = "none";
+  }
 };
 el("form").onsubmit = event => { event.preventDefault(); run(); };
 worker = new Worker("worker.js");
 timer = setTimeout(fail, 60000);
 worker.onerror = fail;
 worker.onmessage = ({data}) => {
+  if (data.failed) return fail();
   clearTimeout(timer);
   busy(false);
   if (data === "ready") {
     if (el("sample").selectedIndex !== 5) run();
   } else if (data.error) el("status").textContent = data.error;
-  else render(data);
+  else {
+    render(data);
+    if (el("sample").selectedIndex === 0 || corrected) {
+      if (el("phrase").firstChild?.textContent.includes(" · ")) el("phrase").firstChild.remove();
+      el("phrase").prepend(data.claims[1]?.verdict === "supported" ? "✓ Supported · " : "× Unsupported · ");
+    }
+  }
 };

@@ -34,17 +34,25 @@ GLUE = set("a an the and are is be can must will for of to on in within not".spl
 
 
 def claims(text):
+    scope = ""
     for line_number, line in enumerate(text.splitlines(), 1):
+        heading = line.strip().lstrip("# ").rstrip(":").strip()
+        if line.strip().endswith(":") or heading.lower().endswith(" only") or line.startswith("#"):
+            scope = "" if heading.lower() in {"general", "all customers"} else heading
+            continue
         for part in (p for sentence in BOUNDARY.split(line) for p in split_and(sentence)):
             part = re.sub(r"^\s*[-•*]\s+", "", part).strip()
             if part and any(char.isalnum() for char in part):
-                yield line_number, part
+                yield line_number, (f"{scope}: {part}" if scope else part)
 
 
 def normalize(text):
     text = text.casefold().replace("’", "'")
     for pattern, replacement in REWRITES.items():
         text = re.sub(pattern, replacement, text)
+    # Convert calendar weeks only. Business days remain a separate unit.
+    text = re.sub(r"(?<![.\d])\b(?:one|1) week\b", "7 days", text)
+    text = re.sub(r"(?<![.\d])\b(?:two|2) weeks\b", "14 days", text)
     # Preserve amounts, signs, units and order. Only discard formatting.
     text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
     return re.findall(r"\d+(?:\.\d+)?|[^\W\d_]+|[^\w\s.,;:!?]", text)
@@ -61,6 +69,8 @@ def similarity(left, right):
 def explain(claim, source):
     if claim == source:
         return "Matches the policy after normalization."
+    if len(source) > len(claim) and source[-len(claim):] == claim:
+        return "The policy includes a qualifier missing from the claim."
     if [t for t in claim if t != "not"] == [t for t in source if t != "not"]:
         return "The negation differs from the policy."
     if [t for t in claim if NUMBER.fullmatch(t)] != [t for t in source if NUMBER.fullmatch(t)]:

@@ -4,6 +4,8 @@ Check a short English customer support answer against a policy. Each claim gets
 a verdict, a reason, and a source line when one is relevant. The checker runs
 offline with the Python standard library. No install or API key is needed.
 
+[Try the live demo](https://dgexplores.github.io/grounded-or-not/) and toggle **not** to see the verdict change. Download the JSON report for follow-up.
+
 ## Try it
 
 From this directory, run the mixed example with Python 3.9 or later.
@@ -55,14 +57,15 @@ python3 -m unittest -v
 
 ## Where it fails
 
-The checker is conservative. “You have two weeks to return unused tickets”
-can be correct yet fail because the rules don't convert weeks into days.
-It can also miss context. A section heading such as “Premium customers only”
-can restrict a rule on the next line, but the checker reads each line independently.
-Compound sentences with a shared subject may stay together as one claim.
+The checker recognizes one and two calendar weeks as 7 and 14 days.
+It still misses open-ended paraphrases such as “Send back an unused ticket
+within a fortnight for your money back.” Unsupported results need human review.
 
-With more time, I would carry section conditions into each rule and add paired
-tests where the same benefit applies to one customer tier and not another.
+Use a heading ending in a colon, such as **Premium members only:**, to scope
+the rules below it. **General:** clears the scope. The checker carries one
+heading at a time. Nested exceptions and conflicting policy versions still
+need manual interpretation. With more time, I would detect conflicting
+versions and ask the reviewer which effective date applies.
 
 ## Browser demo and coverage checks
 

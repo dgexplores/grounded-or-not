@@ -19,3 +19,17 @@ class CoverageTests(unittest.TestCase):
     def test_thousands_separator(self):
         result, = check("Coverage is $1,000.", "Coverage is $1000.")
         self.assertEqual(result["verdict"], "supported")
+
+    def test_scope_and_reset(self):
+        policy = "Premium members only:\nShipping is free.\nGeneral:\nReturns are free."
+        report = audit(policy, "Shipping is free. Returns are free.", [2, 4])
+        self.assertEqual([c["verdict"] for c in report["claims"]], ["unsupported", "supported"])
+        self.assertEqual(report["missing"][0]["line"], 2)
+        self.assertEqual(check(policy, "Premium members only: Shipping is free.")[0]["verdict"], "supported")
+
+    def test_calendar_weeks(self):
+        for duration, verdict in [("two weeks", "supported"), ("2 weeks", "supported"),
+                                  ("14 working days", "unsupported"), ("1.2 weeks", "unsupported")]:
+            with self.subTest(duration=duration):
+                result, = check("Refunds take 14 days.", f"Refunds take {duration}.")
+                self.assertEqual(result["verdict"], verdict)

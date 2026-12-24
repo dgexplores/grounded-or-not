@@ -16,4 +16,4 @@ def review(payload):
   self.onmessage = ({data}) => self.postMessage(JSON.parse(review(JSON.stringify(data))));
   self.postMessage("ready");
 }
-start().catch(() => self.postMessage({error: "Could not load the checker. Reload to retry."}));
+start().catch(() => self.postMessage({failed: true, error: "Could not load the checker. Reload to retry."}));
