@@ -63,3 +63,19 @@ Compound sentences with a shared subject may stay together as one claim.
 
 With more time, I would carry section conditions into each rule and add paired
 tests where the same benefit applies to one customer tier and not another.
+
+## Browser demo and coverage checks
+
+[Open the interactive checker](https://dgexplores.github.io/grounded-or-not/).
+The browser loads Pyodide from jsDelivr and runs the same Python module in
+a worker. Input stays in the browser. The CLI works fully offline.
+
+To require the first and third policy statements, run
+
+```sh
+python3 checker.py examples/policy.txt examples/mixed.txt --require 1 3
+```
+
+The report contains the claim verdicts and a separate list of missing
+statements. Line 3 is missing in this example. Number lines starting at 1,
+including blank lines. Only explicitly selected lines are required.

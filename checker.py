@@ -2,114 +2,20 @@
 
 import argparse
 import json
-import re
-from difflib import SequenceMatcher
 from pathlib import Path
-
-
-# Keep decimals together. Split "and" only before a new subject and verb,
-# so a phrase like "tickets and passes are refundable" stays together.
-BOUNDARY = re.compile(r"(?<=[.!?])\s+|;\s*|,?\s+but\s+", re.IGNORECASE)
-VERB = re.compile(r"\b(?:is|are|can|must|will|takes?|costs?|reaches|reach|requires?)\b", re.I)
-
-
-def split_and(sentence):
-    start = 0
-    for join in re.finditer(r",?\s+and\s+", sentence, re.I):
-        left = sentence[start:join.start()]
-        right = sentence[join.end():]
-        verb = VERB.search(right.split(" and ", 1)[0])
-        if VERB.search(left) and verb and verb.start() > 0:
-            yield left
-            start = join.end()
-    yield sentence[start:]
-
-
-REWRITES = {
-    r"\b(?:can't|cannot)\b": "can not",
-    r"\baren't\b": "are not",
-    r"\bisn't\b": "is not",
-    r"\bnon[- ]?refundable\b": "not refundable",
-    r"\beligible for a refund\b": "refundable",
-    r"\bbusiness day(s?)\b": r"working day\1",
-}
-NUMBER = re.compile(r"\d+(?:\.\d+)?")
-GLUE = set("a an the and are is be can must will for of to on in within not".split())
-
-
-def claims(text):
-    for line_number, line in enumerate(text.splitlines(), 1):
-        for part in (p for sentence in BOUNDARY.split(line) for p in split_and(sentence)):
-            part = re.sub(r"^\s*[-•*]\s+", "", part).strip()
-            if part and any(char.isalnum() for char in part):
-                yield line_number, part
-
-
-def normalize(text):
-    text = text.casefold().replace("’", "'")
-    for pattern, replacement in REWRITES.items():
-        text = re.sub(pattern, replacement, text)
-    # Preserve amounts, signs, units and order. Only discard formatting.
-    return re.findall(r"\d+(?:\.\d+)?|[^\W\d_]+|[^\w\s.,;:!?]", text)
-
-
-def similarity(left, right):
-    if left == right:
-        return 1.0
-    if not any(word.isalpha() for word in (set(left) & set(right)) - GLUE):
-        return 0.0
-    return SequenceMatcher(None, left, right, autojunk=False).ratio()
-
-
-def explain(claim, source):
-    if claim == source:
-        return "Matches the policy after normalization."
-    if [t for t in claim if t != "not"] == [t for t in source if t != "not"]:
-        return "The negation differs from the policy."
-    if [t for t in claim if NUMBER.fullmatch(t)] != [t for t in source if NUMBER.fullmatch(t)]:
-        return "The quantities differ from the closest policy statement."
-    return "The closest policy statement does not establish this wording."
-
-
-def check(reference, answer):
-    """Return per-claim verdicts. Unsupported means unverified, not necessarily false."""
-    passages = [(line, text, normalize(text)) for line, text in claims(reference)]
-    if not passages:
-        raise ValueError("Reference must contain at least one statement.")
-
-    results = []
-    for _, text in claims(answer):
-        tokens = normalize(text)
-        # Similarity chooses a passage to inspect. It never proves support.
-        score, line, passage, words = max(
-            ((similarity(tokens, words), line, passage, words)
-             for line, passage, words in passages),
-            key=lambda candidate: candidate[0],
-        )
-        result = {"claim": text, "verdict": "unsupported"}
-        if score == 0:
-            result["reason"] = "No related policy statement found."
-        else:
-            if tokens == words:
-                result["verdict"] = "supported"
-                result["evidence"] = {"line": line, "text": passage}
-            else:
-                result["closest_match"] = {"line": line, "text": passage}
-            result["reason"] = explain(tokens, words)
-        results.append(result)
-    if not results:
-        raise ValueError("Answer must contain at least one claim.")
-    return results
+from docs.grounding import audit, check
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path, help="UTF-8 policy file")
     parser.add_argument("answer", type=Path, help="UTF-8 answer file")
+    parser.add_argument("--require", type=int, nargs="+", help="Required policy line numbers")
     args = parser.parse_args()
     try:
-        results = check(args.reference.read_text(encoding="utf-8"),
-                        args.answer.read_text(encoding="utf-8"))
+        reference = args.reference.read_text(encoding="utf-8")
+        answer = args.answer.read_text(encoding="utf-8")
+        results = audit(reference, answer, args.require) if args.require else check(reference, answer)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(json.dumps(results, indent=2, ensure_ascii=False))
