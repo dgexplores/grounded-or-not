@@ -10,7 +10,7 @@ let worker, timer;
 function clearResults() {
   el("results").replaceChildren();
   el("download").hidden = true;
-  el("status").textContent = "";
+  el("status").textContent = "Check the answer to see its claims here.";
 }
 function choose() {
   clearResults();
@@ -19,7 +19,7 @@ function choose() {
   el("answer").value = samples[el("sample").selectedIndex];
   el("lines").value = "";
 }
-function card(label, text, detail, warning) {
+function card(label, text, detail, warning, match) {
   const box = document.createElement("article");
   const title = document.createElement("b");
   title.textContent = label;
@@ -27,6 +27,25 @@ function card(label, text, detail, warning) {
   const note = document.createElement("p");
   note.textContent = detail;
   box.append(title, text, note);
+  if (match) {
+    box.dataset.line = match.line;
+    const button = document.createElement("button");
+    button.className = "source";
+    const heading = document.createElement("strong");
+    heading.textContent = (warning ? "Review" : "Evidence") + " · Line " + match.line + " ↗";
+    button.append(heading, match.text);
+    box.append(button);
+    box.onclick = () => {
+      const policy = el("policy");
+      const lines = policy.value.split("\n");
+      const offset = lines.slice(0, match.line - 1).reduce((sum, line) => sum + line.length + 1, 0);
+      document.querySelectorAll("article.active").forEach(item => item.classList.remove("active"));
+      box.classList.add("active");
+      policy.focus({preventScroll: true});
+      policy.setSelectionRange(offset, offset + lines[match.line - 1].length);
+      policy.scrollIntoView({block: "nearest"});
+    };
+  }
   el("results").append(box);
 }
 function render({claims, missing}) {
@@ -43,10 +62,10 @@ function render({claims, missing}) {
   el("status").textContent = count + " of " + claims.length + " claims supported · " + missing.length + " required statements missing";
   for (const c of claims) {
     const match = c.evidence || c.closest_match;
-    const citation = match ? " Line " + match.line + " — " + match.text : "";
-    card(c.verdict, c.claim, c.reason + citation, !c.evidence);
+
+    card(c.verdict, c.claim, c.reason, !c.evidence, match);
   }
-  for (const m of missing) card("Missing · Line " + m.line, m.text, "Required but not verified in this answer.", true);
+  for (const m of missing) card("Missing · Line " + m.line, m.text, "Required but not verified in this answer.", true, m);
 }
 let corrected = false;
 function resetComparison() {
